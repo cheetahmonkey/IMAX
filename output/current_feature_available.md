@@ -2,8 +2,7 @@
 
 | Date | Time | Status | Max quantity | Performance ID | URL | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-11-27 | 2:45 PM | AVAILABLE | 50 | 82554 | [tickets](https://my.pacificsciencecenter.org/79922/82554) | main document HTTP 200; purchase heading; ticket-selector form present; enabled quantity options through 50; positive zone availability count(s): 270; Add To Cart button disabled pending a selection |
-| 2026-11-28 | 2:45 PM | AVAILABLE | 50 | 82555 | [tickets](https://my.pacificsciencecenter.org/79922/82555) | main document HTTP 200; purchase heading; ticket-selector form present; enabled quantity options through 50; positive zone availability count(s): 280; Add To Cart button disabled pending a selection |
+| 2026-11-28 | 2:45 PM | AVAILABLE | 50 | 82555 | [tickets](https://my.pacificsciencecenter.org/79922/82555) | main document HTTP 200; purchase heading; ticket-selector form present; enabled quantity options through 50; positive zone availability count(s): 276; Add To Cart button disabled pending a selection |
 | 2026-11-29 | 2:45 PM | AVAILABLE | 50 | 82556 | [tickets](https://my.pacificsciencecenter.org/79922/82556) | main document HTTP 200; purchase heading; ticket-selector form present; enabled quantity options through 50; positive zone availability count(s): 276; Add To Cart button disabled pending a selection |
 
 > Availability can change immediately after this check. Confirm on the ticket page before making plans.
