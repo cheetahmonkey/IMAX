@@ -273,6 +273,49 @@ def discover_current_feature(page: Page, excluded_event_ids: Sequence[str] = ())
     )
 
 
+def discover_additional_features(page: Page, excluded_event_ids: Sequence[str]) -> List[Film]:
+    """Return other listed feature films with upcoming ticket performances."""
+    response = page.goto(PACSCI_IMAX_URL, wait_until="domcontentloaded", timeout=45_000)
+    if response is None or response.status >= 400:
+        raise RuntimeError("PacSci IMAX listing could not be loaded")
+    posters = page.locator(".movie-posters--short .movie-poster__link")
+    posters.first.wait_for(state="attached", timeout=15_000)
+    urls = dict.fromkeys(posters.evaluate_all("links => links.map(link => link.href)"))
+    films = []
+    seen_ids = set(excluded_event_ids)
+    for feature_url in urls:
+        feature_url = urljoin(PACSCI_IMAX_URL, feature_url)
+        if urlparse(feature_url).netloc != urlparse(PACSCI_IMAX_URL).netloc:
+            raise RuntimeError("feature poster links outside PacSci")
+        response = page.goto(feature_url, wait_until="domcontentloaded", timeout=45_000)
+        if response is None or response.status >= 400:
+            continue
+        links = page.locator("a[href*='my.pacificsciencecenter.org/']").evaluate_all(
+            "links => links.map(link => link.href)"
+        )
+        event_ids = set()
+        for link in links:
+            parsed = urlparse(link)
+            parts = [part for part in parsed.path.split("/") if part]
+            if parsed.netloc == urlparse(BASE_URL).netloc and parts and parts[0].isdigit():
+                event_ids.add(parts[0])
+        if len(event_ids) != 1:
+            continue
+        event_id = event_ids.pop()
+        if event_id in seen_ids:
+            continue
+        seen_ids.add(event_id)
+        label = page.locator("h1").first.inner_text().strip()
+        candidate = Film("feature_{}".format(event_id), event_id, label)
+        try:
+            performances = discover_performances(page, candidate, False)
+        except MissingShowtimesError:
+            continue
+        if any(date.fromisoformat(item.date) >= date.today() for item in performances):
+            films.append(Film(candidate.slug, candidate.event_id, performances[0].event_name))
+    return films
+
+
 def discover_performances(page: Page, film: Film, verbose: bool) -> List[PerformanceSeed]:
     response = navigate_with_retries(page, film.url, verbose)
     if response is not None and response.status >= 400:
@@ -677,7 +720,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Discover and check configured Pacific Science Center IMAX films."
     )
-    parser.add_argument("--film", choices=("all", "dune_three", "current_feature"), default="all")
+    parser.add_argument("--film", help="Check all films or one configured film slug")
     parser.add_argument("--headed", action="store_true", help="Show Chromium for debugging")
     parser.add_argument("--limit", type=int, help="Check only the first N discovered performances")
     parser.add_argument("--performance-id", help="Check one discovered performance ID")
@@ -698,8 +741,10 @@ def validate_args(parser: argparse.ArgumentParser, args) -> None:
         parser.error("--delay-seconds cannot be negative")
     if args.limit is not None and args.performance_id:
         parser.error("--limit and --performance-id cannot be used together")
-    if args.performance_id and args.film == "all":
-        parser.error("--performance-id requires --film dune_three or --film current_feature")
+    if args.film not in (None, "all") and args.film not in {film.slug for film in configured_films()}:
+        parser.error("--film must be 'all' or a configured film slug")
+    if args.performance_id and args.film in (None, "all"):
+        parser.error("--performance-id requires a specific film slug")
 
 
 def block_heavy_resources(route) -> None:
@@ -711,7 +756,7 @@ def block_heavy_resources(route) -> None:
 
 def run(args) -> int:
     films = configured_films()
-    if args.film != "all":
+    if args.film not in (None, "all"):
         films = [film for film in films if film.slug == args.film]
     results_by_slug = {}  # type: Dict[str, List[Result]]
     resolved_films = {}  # type: Dict[str, Film]
@@ -724,6 +769,8 @@ def run(args) -> int:
                 context = browser.new_context(viewport={"width": 1440, "height": 1000})
                 page = context.new_page()
                 page.route("**/*", block_heavy_resources)
+                if args.film in (None, "all"):
+                    films.extend(discover_additional_features(page, [film.event_id for film in films]))
                 for film in films:
                     try:
                         performances = discover_performances(page, film, args.verbose)
@@ -807,7 +854,7 @@ def run(args) -> int:
                 film.label, len(results), counts["AVAILABLE"], counts["SOLD_OUT"], counts["UNKNOWN"]
             )
         )
-    if len(films) == 2 and args.limit is None and args.performance_id is None:
+    if len(films) > 1 and args.limit is None and args.performance_id is None:
         (DOCS_DIR / "index.html").write_text(
             render_index([resolved_films[film.slug] for film in films], results_by_slug),
             encoding="utf-8"

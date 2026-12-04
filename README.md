@@ -1,7 +1,8 @@
 # PacSci IMAX ticket checker
 
-This checker discovers every listed performance for **Dune: Part 3** and one
-configurable **Current Feature** on Pacific Science Center's ticket site. It visits
+This checker discovers every listed performance for **Dune: Part 3**, one
+configurable rotating **Current Feature**, and additional upcoming feature films
+listed on Pacific Science Center's live IMAX page. It visits
 each performance in one Playwright/Chromium session and classifies it as `AVAILABLE`,
 `SOLD_OUT`, or `UNKNOWN`. It never selects tickets or submits a form.
 
@@ -44,8 +45,9 @@ libraries.
 .venv/bin/python check_imax.py --delay-seconds 2
 ```
 
-The default run checks both films and updates the landing page. `--film` selects one
-film. `--limit` checks the first N chronological performances; `--performance-id`
+The default run checks Dune, the configured current feature, and any additional
+listed feature films, then updates the landing page. `--film` selects one film by
+slug; additional slugs are generated from their event IDs. `--limit` checks the first N chronological performances; `--performance-id`
 requires a selected film. `--delay-seconds` controls the pause between checks
 (default: one second). `--headed` shows Chromium, and `--verbose` prints evidence.
 Limited and single-performance runs replace that film's output files, but do not
@@ -70,14 +72,14 @@ on available performances. Its initial disabled state is supporting evidence onl
 
 ## Output
 
-For each film slug (`dune_three` and `current_feature`):
+For each film slug (`dune_three`, `current_feature`, and any additional live listing):
 
 - `output/<slug>_availability.csv`: all checked performances and evidence.
 - `output/<slug>_available.md`: available performances only.
 - `output/<slug>_all.md`: all performances and statuses.
 - `docs/<slug>.html`: shareable page with official ticket links.
 
-`docs/index.html` links to both film pages after a complete two-film run.
+`docs/index.html` links to all checked film pages after a complete run.
 `output/unknown/` holds timestamped HTML and screenshots for `UNKNOWN` results.
 The old Odyssey checker and its generated files are retained for reference.
 
