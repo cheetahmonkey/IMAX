@@ -85,7 +85,8 @@ class FeatureReplacementTests(unittest.TestCase):
         page = MagicMock()
         page.goto.return_value.status = 200
         posters = MagicMock()
-        posters.evaluate_all.return_value = [
+        body = MagicMock()
+        body.evaluate.return_value = [
             "https://pacificsciencecenter.org/shows/film-{}/".format(i)
             for i in range(len(ticket_links))
         ]
@@ -97,6 +98,7 @@ class FeatureReplacementTests(unittest.TestCase):
             ".movie-posters--short .movie-poster__link": posters,
             "a[href*='my.pacificsciencecenter.org/']": links,
             "h1": heading,
+            "body": body,
         }[selector]
         return page
 
@@ -105,7 +107,8 @@ class FeatureReplacementTests(unittest.TestCase):
             ["https://my.pacificsciencecenter.org/account/login"],
             ["https://my.pacificsciencecenter.org/80814/80817"],
             ["https://my.pacificsciencecenter.org/90000/90001",
-             "https://my.pacificsciencecenter.org/90000/90002"],
+             "https://my.pacificsciencecenter.org/90000/90002",
+             "https://my.pacificsciencecenter.org/77096"],
         ])
         with patch("check_imax.discover_performances", return_value=[self.seed()]):
             replacement = discover_current_feature(page, ["80814", "81344"])

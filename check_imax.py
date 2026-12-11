@@ -84,6 +84,22 @@ class MissingShowtimesError(RuntimeError):
     """The event page loaded, but its showtime selector did not appear."""
 
 
+def feature_poster_urls_before_documentaries(page: Page) -> List[str]:
+    """Return feature poster links before PacSci's Documentary Movies section."""
+    return page.locator("body").evaluate(
+        """body => {
+          const heading = [...body.querySelectorAll('h1,h2,h3,h4')].find(
+            node => node.textContent.trim().toLowerCase() === 'documentary movies'
+          );
+          const posters = [...body.querySelectorAll('.movie-posters--short .movie-poster__link')];
+          if (!heading) return posters.map(link => link.href);
+          return posters
+            .filter(link => !!(link.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING))
+            .map(link => link.href);
+        }"""
+    )
+
+
 def last_known_show_date(slug: str) -> Optional[date]:
     path = OUTPUT_DIR / "{}_availability.csv".format(slug)
     if not path.exists():
@@ -229,6 +245,22 @@ def navigate_with_retries(page: Page, url: str, verbose: bool, attempts: int = 3
     raise RuntimeError("navigation failed after {} attempts: {}".format(attempts, last_error))
 
 
+def ticket_event_ids(links: Sequence[str]) -> set:
+    """Prefer explicit performance links over generic ticket buttons."""
+    event_ids = set()
+    performance_event_ids = set()
+    for link in links:
+        parsed = urlparse(link)
+        if parsed.netloc != urlparse(BASE_URL).netloc:
+            continue
+        parts = parsed.path.strip("/").split("/")
+        if len(parts) == 2 and all(part.isdigit() for part in parts):
+            performance_event_ids.add(parts[0])
+        elif len(parts) == 1 and parts[0].isdigit():
+            event_ids.add(parts[0])
+    return performance_event_ids or event_ids
+
+
 def discover_current_feature(page: Page, excluded_event_ids: Sequence[str] = ()) -> Film:
     """Find the first listed feature that still has upcoming ticket performances.
 
@@ -240,7 +272,7 @@ def discover_current_feature(page: Page, excluded_event_ids: Sequence[str] = ())
         raise RuntimeError("PacSci IMAX listing could not be loaded")
     posters = page.locator(".movie-posters--short .movie-poster__link")
     posters.first.wait_for(state="attached", timeout=15_000)
-    feature_urls = posters.evaluate_all("links => links.map(link => link.href)")
+    feature_urls = feature_poster_urls_before_documentaries(page)
     for feature_url in dict.fromkeys(feature_urls):
         feature_url = urljoin(PACSCI_IMAX_URL, feature_url)
         if urlparse(feature_url).netloc != urlparse(PACSCI_IMAX_URL).netloc:
@@ -251,12 +283,7 @@ def discover_current_feature(page: Page, excluded_event_ids: Sequence[str] = ())
         links = page.locator("a[href*='my.pacificsciencecenter.org/']").evaluate_all(
             "links => links.map(link => link.href)"
         )
-        event_ids = set()
-        for link in links:
-            parsed = urlparse(link)
-            parts = [part for part in parsed.path.split("/") if part]
-            if parsed.netloc == urlparse(BASE_URL).netloc and parts and parts[0].isdigit():
-                event_ids.add(parts[0])
+        event_ids = ticket_event_ids(links)
         if not event_ids:
             continue  # Retired posters can remain after ticket links are removed.
         if len(event_ids) != 1:
@@ -280,7 +307,7 @@ def discover_additional_features(page: Page, excluded_event_ids: Sequence[str]) 
         raise RuntimeError("PacSci IMAX listing could not be loaded")
     posters = page.locator(".movie-posters--short .movie-poster__link")
     posters.first.wait_for(state="attached", timeout=15_000)
-    urls = dict.fromkeys(posters.evaluate_all("links => links.map(link => link.href)"))
+    urls = dict.fromkeys(feature_poster_urls_before_documentaries(page))
     films = []
     seen_ids = set(excluded_event_ids)
     for feature_url in urls:
@@ -293,12 +320,7 @@ def discover_additional_features(page: Page, excluded_event_ids: Sequence[str]) 
         links = page.locator("a[href*='my.pacificsciencecenter.org/']").evaluate_all(
             "links => links.map(link => link.href)"
         )
-        event_ids = set()
-        for link in links:
-            parsed = urlparse(link)
-            parts = [part for part in parsed.path.split("/") if part]
-            if parsed.netloc == urlparse(BASE_URL).netloc and parts and parts[0].isdigit():
-                event_ids.add(parts[0])
+        event_ids = ticket_event_ids(links)
         if len(event_ids) != 1:
             continue
         event_id = event_ids.pop()
@@ -769,8 +791,6 @@ def run(args) -> int:
                 context = browser.new_context(viewport={"width": 1440, "height": 1000})
                 page = context.new_page()
                 page.route("**/*", block_heavy_resources)
-                if args.film in (None, "all"):
-                    films.extend(discover_additional_features(page, [film.event_id for film in films]))
                 for film in films:
                     try:
                         performances = discover_performances(page, film, args.verbose)
@@ -795,6 +815,9 @@ def run(args) -> int:
                         film = replacement
                         replacement_feature_id = film.event_id
                         performances = discover_performances(page, film, args.verbose)
+                    if film.slug == "current_feature" and args.film in (None, "all"):
+                        excluded_ids = [item.event_id for item in configured_films()]
+                        films.extend(discover_additional_features(page, [*excluded_ids, film.event_id]))
                     if args.performance_id:
                         performances = [
                             item for item in performances if item.performance_id == args.performance_id
