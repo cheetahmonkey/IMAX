@@ -1,2 +1,2 @@
 event_name,performance_id,date,time,status,max_selectable_quantity,performance_url,checked_at,evidence
-Project Hail Mary,83099,2026-12-16,3:45 PM,AVAILABLE,50,https://my.pacificsciencecenter.org/82838/83099,2026-12-15T11:18:39+00:00,main document HTTP 200; purchase heading; ticket-selector form present; enabled quantity options through 50; positive zone availability count(s): 280; Add To Cart button disabled pending a selection
+Project Hail Mary,83099,2026-12-16,3:45 PM,AVAILABLE,50,https://my.pacificsciencecenter.org/82838/83099,2026-12-16T11:18:46+00:00,main document HTTP 200; purchase heading; ticket-selector form present; enabled quantity options through 50; positive zone availability count(s): 279; Add To Cart button disabled pending a selection
