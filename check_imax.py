@@ -261,6 +261,10 @@ def ticket_event_ids(links: Sequence[str]) -> set:
     return performance_event_ids or event_ids
 
 
+class NoReplacementFeatureError(RuntimeError):
+    """The feature listing contains no eligible replacement."""
+
+
 def discover_current_feature(page: Page, excluded_event_ids: Sequence[str] = ()) -> Film:
     """Find the first listed feature that still has upcoming ticket performances.
 
@@ -295,7 +299,7 @@ def discover_current_feature(page: Page, excluded_event_ids: Sequence[str] = ())
         performances = discover_performances(page, candidate, False)
         if any(date.fromisoformat(item.date) >= date.today() for item in performances):
             return Film(candidate.slug, candidate.event_id, performances[0].event_name)
-    raise RuntimeError(
+    raise NoReplacementFeatureError(
         "PacSci lists no replacement feature with unambiguous upcoming ticket performances"
     )
 
@@ -804,9 +808,15 @@ def run(args) -> int:
                     if film.slug == "current_feature" and (
                         ended or (not performances and feature_rollover_due(date.today()))
                     ):
-                        replacement = discover_current_feature(
-                            page, [item.event_id for item in configured_films()]
-                        )
+                        try:
+                            replacement = discover_current_feature(
+                                page, [item.event_id for item in configured_films()]
+                            )
+                        except NoReplacementFeatureError:
+                            if args.film not in (None, "all"):
+                                raise
+                            print("No upcoming replacement feature. Publishing the remaining films.")
+                            continue
                         if replacement.event_id == film.event_id:
                             raise RuntimeError("Current Feature has ended, but PacSci still lists the same event")
                         print("Current Feature ended; switching event {} to {} ({})".format(
@@ -855,8 +865,7 @@ def run(args) -> int:
     if incomplete:
         print("Run incomplete: one or more pages failed navigation after retries.", file=sys.stderr)
         return 4
-    for film in films:
-        film = resolved_films[film.slug]
+    for film in resolved_films.values():
         results = results_by_slug[film.slug]
         counts = Counter(result.status for result in results)
         if counts["UNKNOWN"] == len(results):
@@ -867,8 +876,7 @@ def run(args) -> int:
             json.dumps({"event_id": replacement_feature_id}, indent=2) + "\n",
             encoding="utf-8",
         )
-    for film in films:
-        film = resolved_films[film.slug]
+    for film in resolved_films.values():
         results = results_by_slug[film.slug]
         write_outputs(film, results)
         counts = Counter(result.status for result in results)
@@ -877,9 +885,9 @@ def run(args) -> int:
                 film.label, len(results), counts["AVAILABLE"], counts["SOLD_OUT"], counts["UNKNOWN"]
             )
         )
-    if len(films) > 1 and args.limit is None and args.performance_id is None:
+    if args.film in (None, "all") and args.limit is None and args.performance_id is None:
         (DOCS_DIR / "index.html").write_text(
-            render_index([resolved_films[film.slug] for film in films], results_by_slug),
+            render_index(list(resolved_films.values()), results_by_slug),
             encoding="utf-8"
         )
     print("Wrote film-specific output files and pages in output/ and docs/.")
